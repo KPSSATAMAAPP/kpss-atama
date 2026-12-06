@@ -1,1 +1,36 @@
 
+name: Kamu Ilanlari Guncelle
+
+on:
+  schedule:
+    - cron: '0 * * * *' # Her saat başı çalışır
+  workflow_dispatch:    # İstediğiniz zaman manuel tetikleyebilirsiniz
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kütüphaneleri yükle
+        run: pip install requests beautifulsoup4
+
+      - name: Botu çalıştır
+        run: python scraper.py
+
+      - name: ilanlar.json dosyasını kaydet
+        run: |
+          git config --global user.name "GitHub Bot"
+          git config --global user.email "bot@github.com"
+          git add ilanlar.json
+          git diff --quiet && git diff --staged --quiet || git commit -m "İlanlar güncellendi"
+          git push
