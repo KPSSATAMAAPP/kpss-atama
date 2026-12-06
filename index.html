@@ -1,1 +1,135 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kamu İlanları & Resmi Gazete</title>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --border: #334155; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }
+        .meta-info { font-size: 0.85rem; color: var(--muted); }
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        input[type="search"] { flex: 1; min-width: 240px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); outline: none; }
+        input[type="search"]:focus { border-color: var(--accent); }
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tab { padding: 10px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 0.9rem; }
+        .tab.active { background: var(--accent); border-color: var(--accent); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 15px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+        .card:hover { border-color: var(--accent); }
+        .card-source { font-size: 0.75rem; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+        .card-title { font-size: 1rem; font-weight: 600; margin-top: 6px; }
+        .card-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .btn { flex: 1; text-align: center; text-decoration: none; background: var(--accent); color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; padding: 20px; z-index: 1000; }
+        .modal-overlay.open { display: flex; }
+        .modal { background: var(--card); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 780px; max-height: 85vh; display: flex; flex-direction: column; }
+        .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .modal-body { padding: 20px; overflow-y: auto; white-space: pre-wrap; font-size: 0.95rem; color: #e2e8f0; }
+        .close-btn { background: none; border: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>Kamu İlan & Resmi Gazete</h1>
+        <div class="meta-info" id="updatedAt">Yükleniyor...</div>
+    </header>
 
+    <div class="controls">
+        <input type="search" id="searchInput" placeholder="İlanlarda ara (örn: mühendis, memur, yönetmelik)..." oninput="render()">
+        <div class="tabs">
+            <div class="tab active" onclick="setTab('all', this)">Tümü</div>
+            <div class="tab" onclick="setTab('kamuilan', this)">Kamu İlan</div>
+            <div class="tab" onclick="setTab('kariyer', this)">Kariyer Kapısı</div>
+            <div class="tab" onclick="setTab('resmigazete', this)">Resmi Gazete</div>
+        </div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+</div>
+
+<div class="modal-overlay" id="modal" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="modalTitle" style="font-size:1.05rem;"></h3>
+            <button class="close-btn" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+    </div>
+</div>
+
+<script>
+    let items = [];
+    let activeTab = 'all';
+
+    async function init() {
+        try {
+            const res = await fetch('./ilanlar.json?t=' + Date.now());
+            if (!res.ok) throw new Error("ilanlar.json henüz oluşmamış.");
+            const data = await res.json();
+            items = data.items || [];
+            document.getElementById('updatedAt').textContent = `Son Güncelleme: ${data.updatedAt} (${items.length} ilan)`;
+            render();
+        } catch (err) {
+            document.getElementById('grid').innerHTML = `<p style="color:#ef4444;">Veri yüklenemedi: ${err.message}. Önce GitHub Actions botunu bir kez çalıştırın.</p>`;
+        }
+    }
+
+    function setTab(tab, el) {
+        activeTab = tab;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+        render();
+    }
+
+    function render() {
+        const q = document.getElementById('searchInput').value.toLowerCase();
+        const filtered = items.filter(x => {
+            const matchTab = activeTab === 'all' || x.source === activeTab;
+            const matchSearch = x.title.toLowerCase().includes(q) || (x.detail && x.detail.toLowerCase().includes(q));
+            return matchTab && matchSearch;
+        });
+
+        const grid = document.getElementById('grid');
+        if (!filtered.length) {
+            grid.innerHTML = `<p style="color:#94a3b8;">Eşleşen ilan bulunamadı.</p>`;
+            return;
+        }
+
+        grid.innerHTML = filtered.map((item, i) => `
+            <div class="card">
+                <div>
+                    <div class="card-source">${item.sourceName} • ${item.date}</div>
+                    <div class="card-title">${item.title}</div>
+                </div>
+                <div class="card-actions">
+                    <button class="btn" onclick="openDetail(${items.indexOf(item)})">Detayı Gör</button>
+                    <a href="${item.url}" target="_blank" class="btn btn-outline">Siteye Git ↗</a>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function openDetail(index) {
+        const item = items[index];
+        document.getElementById('modalTitle').textContent = item.title;
+        document.getElementById('modalBody').innerHTML = `
+            <div style="margin-bottom:20px;">${item.detail || "Detay bulunamadı."}</div>
+            <a href="${item.url}" target="_blank" class="btn" style="display:inline-block;">Orijinal İlanı Aç ↗</a>
+        `;
+        document.getElementById('modal').classList.add('open');
+    }
+
+    function closeModal() {
+        document.getElementById('modal').classList.remove('open');
+    }
+
+    init();
+</script>
+</body>
+</html>
